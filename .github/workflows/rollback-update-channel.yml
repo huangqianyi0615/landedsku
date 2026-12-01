@@ -1,0 +1,28 @@
+name: Rollback Auto-Update Channel
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_tag:
+        description: "Known-good release tag to promote back to 'latest' (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Promote target release tag back to latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_TAG: ${{ inputs.target_tag }}
+        run: |
+          if ! [[ "$TARGET_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid tag format: $TARGET_TAG"
+            exit 1
+          fi
+          gh release view "$TARGET_TAG" --repo "${{ github.repository }}" >/dev/null
+          gh release edit "$TARGET_TAG" --repo "${{ github.repository }}" --latest

@@ -1,0 +1,131 @@
+name: Release Desktop (Auto-Update)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Release tag (e.g. v0.1.0; leave empty to use src-tauri/tauri.conf.json version)"
+        required: false
+        default: ""
+  workflow_call:
+    inputs:
+      tag_name:
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Python Golden Tests & Offline Guard
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run LandedSKU test suite
+        run: |
+          python3 -m compileall -q landedsku tests
+          python3 -m unittest discover -s tests -v
+      - name: Resolve release tag & pre-create release
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ inputs.tag_name }}"
+          if [ -z "$TAG" ] && [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${{ github.ref_name }}"
+          fi
+          if [ -z "$TAG" ]; then
+            VER=$(node -e "console.log(JSON.parse(require('fs').readFileSync('src-tauri/tauri.conf.json','utf8')).version)")
+            TAG="v${VER}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          if ! gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "${{ github.repository }}" --title "LandedSKU ${TAG}" --notes "LandedSKU 跨境选品财务桌面终端 ${TAG}（无边框一体化工作台 + 自动更新）。"
+          fi
+
+  publish-tauri:
+    name: Build & Publish (${{ matrix.label }})
+    needs: verify
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            label: Windows x64
+            args: ""
+          - platform: macos-latest
+            label: macOS Apple Silicon
+            args: "--target aarch64-apple-darwin"
+          - platform: ubuntu-22.04
+            label: Linux x64
+            args: ""
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify signing key secret is configured
+        shell: bash
+        env:
+          SIGN_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SIGN_KEY" ]; then
+            echo "::error::Missing secret TAURI_SIGNING_PRIVATE_KEY."
+            exit 1
+          fi
+      - name: Sync version into tauri.conf.json and Cargo.toml
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const ver = process.argv[1];
+            const confPath = "src-tauri/tauri.conf.json";
+            const conf = JSON.parse(fs.readFileSync(confPath, "utf8"));
+            conf.version = ver;
+            fs.writeFileSync(confPath, JSON.stringify(conf, null, 2) + "\n");
+            const cargoPath = "src-tauri/Cargo.toml";
+            const cargo = fs.readFileSync(cargoPath, "utf8").replace(/^version\s*=\s*"[^"]+"/m, `version = "${ver}"`);
+            fs.writeFileSync(cargoPath, cargo);
+          ' "${{ needs.verify.outputs.version }}"
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+      - name: Install Linux WebKit dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - name: Install Tauri CLI v2
+        run: npm install -g @tauri-apps/cli@2
+      - name: Build & Upload signed desktop bundles + latest.json
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        with:
+          tagName: ${{ needs.verify.outputs.tag }}
+          releaseName: "LandedSKU ${{ needs.verify.outputs.tag }}"
+          releaseBody: "LandedSKU 跨境选品财务桌面终端 ${{ needs.verify.outputs.tag }}（无边框一体化工作台 + 自动更新）。"
+          releaseDraft: false
+          prerelease: false
+          tauriScript: tauri
+          args: ${{ matrix.args }}
