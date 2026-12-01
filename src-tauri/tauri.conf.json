@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "LandedSKU",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "io.github.huangqianyi0615.landedsku",
   "build": {
     "frontendDist": "../web"
@@ -42,7 +42,10 @@
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ4RUI5QjRBODNCNUZEMEMKUldRTS9iV0RTcHZyMkpteTQ5U2k1UFkxY0J5azJ4K2s0d2JZSW1UVVd4UEw4aE5kUnNWRVJGZG0K",
       "endpoints": [
         "https://github.com/huangqianyi0615/landedsku/releases/latest/download/latest.json"
-      ]
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

@@ -2,7 +2,16 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="description" content="LandedSKU — 跨境选品 5 平台落地成本、抛重陷阱与保本 ROAS 纯离线财务终端，零云端上传。" />
+  <meta name="theme-color" content="#FFFFFF" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="LandedSKU" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png" />
   <title>LandedSKU ⚡ — 跨境选品 5 平台落地成本与保本 ROAS 矩阵</title>
   <style>
     .hm-box { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
@@ -172,9 +181,9 @@
         </div>
         <span class="tb-sep" aria-hidden="true"></span>
         <div class="topbar-actions no-print" style="display:flex;align-items:center;gap:3px">
-        <button class="tb-btn" type="button" id="btnTeardownDrawer" data-i18n="btnTeardownDrawer">
+        <button class="tb-btn" type="button" id="btnTeardownDrawer">
           <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
-          <span>10 大类目拆解库</span>
+          <span data-i18n="btnTeardownDrawer">10 大类目拆解库</span>
         </button>
         <button class="tb-btn is-warn" type="button" id="btnTrapPreset" data-i18n="btnTrapPreset">一键演示：301关税 + 抛重陷阱</button>
         <button class="tb-btn is-good" type="button" id="btnHealthyPreset" data-i18n="btnHealthyPreset">一键演示：高利润轻小件</button>
@@ -186,9 +195,10 @@
       <div class="tb-drag" id="tbDragSpacer" data-tauri-drag-region></div>
 
       <div class="tb-right">
-        <button class="tb-ver-pill" type="button" id="lsDesktopUpdateBtn" title="检查客户端更新">
-          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
-          <span id="lsDesktopUpdateLabel">v0.1.0</span>
+        <button class="tb-ver-pill" type="button" id="lsDesktopUpdateBtn" title="更新中心" aria-label="打开更新中心">
+          <svg class="ico ico-sm ico-cloud" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 13v8l-4-4"/><path d="m12 21 4-4"/><path d="M4.393 15.269A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.436 8.284"/></svg>
+          <span id="lsDesktopUpdateLabel">v0.2.0</span>
+          <span class="tb-update-dot" id="lsDesktopUpdateDot" hidden aria-hidden="true"></span>
         </button>
         <button class="tb-ico-btn" type="button" id="btnThemeToggle" title="切换浅色 / 深色主题" aria-label="切换浅色或深色主题">
           <svg class="ico" id="icoTheme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
@@ -215,57 +225,57 @@
       <aside class="sidebar no-print" aria-label="分析视角导航">
         <div class="sb-search-wrap">
           <svg class="ico ico-sm sb-search-ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="search" class="sb-search" id="sbSearchInput" placeholder="搜索视角 / 工具..." aria-label="搜索视角或工具" />
+          <input type="search" class="sb-search" id="sbSearchInput" placeholder="搜索视角 / 工具..." data-i18n-placeholder="sbSearchPlaceholder" aria-label="搜索视角或工具" />
         </div>
 
-        <div class="sb-section"><span>分析终端</span><span>4</span></div>
+        <div class="sb-section"><span data-i18n="sbGroupTerminal">分析终端</span><span>4</span></div>
         <nav class="sb-nav" aria-label="主视角切换">
           <button class="nav-item active" type="button" data-nav-view="single" data-search="单品 止损 速算 平台 矩阵 roas 利润">
             <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-            <span class="nav-name">单品止损与 5 平台</span>
-            <span class="nav-tag">速算</span>
+            <span class="nav-name" data-i18n="sbNavSingle">单品止损与 5 平台</span>
+            <span class="nav-tag" data-i18n="sbTagSingle">速算</span>
           </button>
           <button class="nav-item" type="button" data-nav-view="risk" data-search="关税 301 退货 热力图 敏感度 物流 头程 空派 海派">
             <svg class="ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            <span class="nav-name">关税热力与物流横评</span>
-            <span class="nav-tag">风控</span>
+            <span class="nav-name" data-i18n="sbNavRisk">关税热力与物流横评</span>
+            <span class="nav-tag" data-i18n="sbTagRisk">风控</span>
           </button>
           <button class="nav-item" type="button" data-nav-view="sim" data-search="1688 拿货 moq 备货 资金 大促 cpc 多件装 fba 尺寸">
             <svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-            <span class="nav-name">备货 · 大促 · FBA</span>
-            <span class="nav-tag">模拟</span>
+            <span class="nav-name" data-i18n="sbNavSim">备货 · 大促 · FBA</span>
+            <span class="nav-tag" data-i18n="sbTagSim">模拟</span>
           </button>
           <button class="nav-item" type="button" data-nav-view="batch" data-search="批量 50 sku tsv csv xlsx excel 赛马 导出">
             <svg class="ico" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
-            <span class="nav-name">50-SKU 批量赛马表</span>
-            <span class="nav-tag">批量</span>
+            <span class="nav-name" data-i18n="sbNavBatch">50-SKU 批量赛马表</span>
+            <span class="nav-tag" data-i18n="sbTagBatch">批量</span>
           </button>
         </nav>
 
-        <div class="sb-section sb-quick-group"><span>快捷工具</span></div>
+        <div class="sb-section sb-quick-group"><span data-i18n="sbGroupQuick">快捷工具</span></div>
         <div class="sb-nav sb-quick-group">
           <button class="nav-item" type="button" data-click-proxy="btnTeardownDrawer" data-search="类目 拆解库 模板 teardown">
             <svg class="ico" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
-            <span class="nav-name">10 大类目拆解库</span>
+            <span class="nav-name" data-i18n="sbQuickTeardown">10 大类目拆解库</span>
           </button>
           <button class="nav-item" type="button" data-click-proxy="btnCopySummary" data-search="复制 简报 汇报 summary">
             <svg class="ico" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-            <span class="nav-name">复制一页纸简报</span>
+            <span class="nav-name" data-i18n="sbQuickSummary">复制一页纸简报</span>
           </button>
           <button class="nav-item" type="button" data-click-proxy="btnCopyShareLink" data-search="分享 链接 离线 share">
             <svg class="ico" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-            <span class="nav-name">复制离线分享链接</span>
+            <span class="nav-name" data-i18n="sbQuickShare">复制离线分享链接</span>
           </button>
           <button class="nav-item" type="button" data-click-proxy="btnPinBaseline" data-search="基准 对比 ab baseline">
             <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
-            <span class="nav-name">锁定 A/B 基准对比</span>
+            <span class="nav-name" data-i18n="sbQuickBaseline">锁定 A/B 基准对比</span>
           </button>
         </div>
 
         <div class="sb-spacer"></div>
         <div class="sb-foot">
-          <span>2026-11 默认费率</span>
-          <span style="font-family:ui-monospace,monospace">100% 离线</span>
+          <span data-i18n="sbFootRates">2026-11 默认费率</span>
+          <span style="font-family:ui-monospace,monospace" data-i18n="sbFootOffline">100% 离线</span>
         </div>
       </aside>
 

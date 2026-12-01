@@ -228,7 +228,26 @@
       "fbaTierLargeStandard": "大标准件 (Large Standard)",
       "fbaTierLargeBulky": "大件 (Large Bulky)",
       "fbaTierExtraLarge": "超大件 (Extra-Large)",
-      "fbaDisclaimer": "注：Reference defaults as of 2026-11 估算（非服装类目常规参考档位），不构成官方平台账单或税务/报关意见，请以 Amazon 后台实时费率为准。"
+      "fbaDisclaimer": "注：Reference defaults as of 2026-11 估算（非服装类目常规参考档位），不构成官方平台账单或税务/报关意见，请以 Amazon 后台实时费率为准。",
+      "sbSearchPlaceholder": "搜索视角 / 工具...",
+      "sbGroupTerminal": "分析终端",
+      "sbGroupQuick": "快捷工具",
+      "sbNavSingle": "单品止损与 5 平台",
+      "sbTagSingle": "速算",
+      "sbNavRisk": "关税热力与物流横评",
+      "sbTagRisk": "风控",
+      "sbNavSim": "备货 · 大促 · FBA",
+      "sbTagSim": "模拟",
+      "sbNavBatch": "50-SKU 批量赛马表",
+      "sbTagBatch": "批量",
+      "sbQuickTeardown": "10 大类目拆解库",
+      "sbQuickSummary": "复制一页纸简报",
+      "sbQuickShare": "复制离线分享链接",
+      "sbQuickBaseline": "锁定 A/B 基准对比",
+      "sbFootRates": "2026-11 默认费率",
+      "sbFootOffline": "100% 离线",
+      "exportCsvSaved": "已保存 UTF-8 CSV 批量赛马表",
+      "exportXlsxSaved": "已保存公式版 .xlsx 工作簿"
     },
     "en": {
       "pageTitle": "LandedSKU ⚡ — 5-Platform Landed Cost & Breakeven ROAS Matrix",
@@ -412,7 +431,26 @@
       "fbaTierLargeStandard": "Large Standard",
       "fbaTierLargeBulky": "Large Bulky",
       "fbaTierExtraLarge": "Extra-Large",
-      "fbaDisclaimer": "Note: Reference defaults as of 2026-11 estimate (non-apparel standard schedule), not an official Amazon statement or tax/customs advice. Verify in Seller Central."
+      "fbaDisclaimer": "Note: Reference defaults as of 2026-11 estimate (non-apparel standard schedule), not an official Amazon statement or tax/customs advice. Verify in Seller Central.",
+      "sbSearchPlaceholder": "Search views / tools...",
+      "sbGroupTerminal": "Terminal",
+      "sbGroupQuick": "Quick Tools",
+      "sbNavSingle": "Single SKU & 5-Platform",
+      "sbTagSingle": "Calc",
+      "sbNavRisk": "Tariff Heatmap & Freight",
+      "sbTagRisk": "Risk",
+      "sbNavSim": "MOQ · Promo · FBA",
+      "sbTagSim": "Sim",
+      "sbNavBatch": "50-SKU Batch Screener",
+      "sbTagBatch": "Batch",
+      "sbQuickTeardown": "10 Niche Teardowns",
+      "sbQuickSummary": "Copy 1-Page Brief",
+      "sbQuickShare": "Copy Offline Share Link",
+      "sbQuickBaseline": "Pin A/B Baseline",
+      "sbFootRates": "2026-11 Defaults",
+      "sbFootOffline": "100% Offline",
+      "exportCsvSaved": "Saved UTF-8 CSV batch matrix",
+      "exportXlsxSaved": "Saved formula .xlsx workbook"
     }
   };
 
@@ -705,6 +743,13 @@
     renderProfileOptions(selectedProfile);
     renderSingle();
     renderBatchTable();
+    try {
+      if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+        window.dispatchEvent(new CustomEvent("landedsku:langchange", { detail: { lang: currentLang } }));
+      }
+    } catch (_) {
+      // Ignore CustomEvent restrictions
+    }
   }
 
   function numVal(id, fallback) {
@@ -3371,6 +3416,19 @@
     };
   }
 
+  function switchWorkbenchView(viewName) {
+    if (!viewName) return;
+    const navBtn = document.querySelector('[data-nav-view="' + viewName + '"]');
+    if (navBtn && typeof navBtn.click === "function") {
+      navBtn.click();
+      return;
+    }
+    const shell = document.getElementById("appShell");
+    if (shell) {
+      shell.setAttribute("data-view", viewName);
+    }
+  }
+
   function pinBaseline() {
     const sku = readCurrentSingleSku();
     const rates = getOverrides();
@@ -3389,6 +3447,10 @@
     };
     renderBaselineCompare(r);
     setSingleActionHint(t("abPinnedHint"));
+    const shell = document.getElementById("appShell");
+    if (shell && shell.getAttribute("data-view") !== "single") {
+      switchWorkbenchView("single");
+    }
   }
 
   function restoreBaseline() {
@@ -3762,6 +3824,10 @@
     document.getElementById("fW").value = String(inp.width_cm);
     document.getElementById("fH").value = String(inp.height_cm);
     renderSingle();
+    const shell = document.getElementById("appShell");
+    if (shell && shell.getAttribute("data-view") !== "single") {
+      switchWorkbenchView("single");
+    }
     const singleSec = document.getElementById("singleSkuSection");
     if (singleSec && typeof singleSec.scrollIntoView === "function") {
       singleSec.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -4136,12 +4202,57 @@
       ].join(",");
     }));
     const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    saveBlobFile(
+      blob,
+      "landedsku_go_kill_matrix.csv",
+      { "text/csv": [".csv"] },
+      "UTF-8 CSV"
+    ).then(res => {
+      if (res && res.status === "saved") {
+        setBatchHint(t("exportCsvSaved") + " (" + res.name + ")");
+      }
+    });
+  }
+
+  async function saveBlobFile(blob, suggestedName, acceptMap, description) {
+    if (typeof window !== "undefined" && typeof window.showSaveFilePicker === "function") {
+      try {
+        const opts = { suggestedName: suggestedName };
+        if (acceptMap) {
+          opts.types = [{ description: description || suggestedName, accept: acceptMap }];
+        }
+        const handle = await window.showSaveFilePicker(opts);
+        const writable = await handle.createWritable();
+        try {
+          await writable.write(blob);
+          await writable.close();
+        } catch (writeErr) {
+          if (writable && typeof writable.abort === "function") {
+            try {
+              await writable.abort();
+            } catch (_) {
+              // Ignore abort error
+            }
+          }
+          throw writeErr;
+        }
+        return { status: "saved", method: "picker", name: (handle && handle.name) || suggestedName };
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          return { status: "cancelled", method: "picker", name: suggestedName };
+        }
+        // Gracefully fall back to Blob anchor download for non-cancel errors
+      }
+    }
     const a = document.createElement("a");
     const url = URL.createObjectURL(blob);
     a.href = url;
-    a.download = "landedsku_go_kill_matrix.csv";
+    a.download = suggestedName;
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return { status: "saved", method: "download", name: suggestedName };
   }
 
   const XLSX_RATE_SPECS = [
@@ -4645,12 +4756,16 @@
     const blob = new Blob([xlsxBytes], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     });
-    const a = document.createElement("a");
-    const url = URL.createObjectURL(blob);
-    a.href = url;
-    a.download = "landedsku_go_kill_matrix.xlsx";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveBlobFile(
+      blob,
+      "landedsku_go_kill_matrix.xlsx",
+      { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] },
+      "Excel Workbook (.xlsx)"
+    ).then(res => {
+      if (res && res.status === "saved") {
+        setBatchHint(t("exportXlsxSaved") + " (" + res.name + ")");
+      }
+    });
   }
 
   function openTeardownDrawer() {
@@ -4680,6 +4795,10 @@
     document.getElementById("fH").value = String(item.height_cm);
     renderSingle();
     closeTeardownDrawer();
+    const shell = document.getElementById("appShell");
+    if (shell && shell.getAttribute("data-view") !== "single") {
+      switchWorkbenchView("single");
+    }
     const singleSec = document.getElementById("singleSkuSection");
     if (singleSec && typeof singleSec.scrollIntoView === "function") {
       singleSec.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -5153,7 +5272,12 @@
   function copyShareLink() {
     const token = encodeShareSnapshot(collectWorkspaceSnapshot());
     const nextHash = SHARE_HASH_PREFIX + token;
-    const baseHref = window.location.href.split("#")[0];
+    const localBase = window.location.href.split("#")[0];
+    const isDesktopShell = typeof window !== "undefined" && Boolean(window.__TAURI__ && window.__TAURI__.core);
+    const publicBase = isDesktopShell && typeof window.__LANDEDSKU_PUBLIC_URL__ === "string"
+      ? window.__LANDEDSKU_PUBLIC_URL__.trim().split("#")[0]
+      : "";
+    const baseHref = publicBase || localBase;
     const shareUrl = baseHref + nextHash;
     try {
       if (window.history && typeof window.history.replaceState === "function") {
@@ -5169,7 +5293,12 @@
       }
     }
     copyTextToClipboard(shareUrl).then(ok => {
-      setSingleActionHint(ok ? t("shareLinkCopied") : t("shareLinkFailed"));
+      const msg = ok ? t("shareLinkCopied") : t("shareLinkFailed");
+      setSingleActionHint(msg);
+      const shell = document.getElementById("appShell");
+      if (shell && shell.getAttribute("data-view") === "batch") {
+        setBatchHint(msg);
+      }
     });
   }
 
@@ -5230,7 +5359,12 @@
   function copyExecutiveSummary() {
     const summary = buildExecutiveSummary();
     copyTextToClipboard(summary).then(ok => {
-      setSingleActionHint(ok ? t("summaryCopied") : t("summaryCopyFailed"));
+      const msg = ok ? t("summaryCopied") : t("summaryCopyFailed");
+      setSingleActionHint(msg);
+      const shell = document.getElementById("appShell");
+      if (shell && shell.getAttribute("data-view") === "batch") {
+        setBatchHint(msg);
+      }
     });
   }
 
@@ -5242,7 +5376,7 @@
       });
     }
     document.querySelectorAll("input").forEach(el => {
-      if (el.type === "file" || el.id === "presetProfileName") return;
+      if (el.type === "file" || el.id === "presetProfileName" || el.id === "sbSearchInput") return;
       el.addEventListener("input", () => {
         if (el.id && el.id.startsWith("o")) {
           clearSelectedProfile();

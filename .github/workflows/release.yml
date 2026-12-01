@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag (e.g. v0.1.0; leave empty to use src-tauri/tauri.conf.json version)"
+        description: "Release tag (e.g. v0.2.0; leave empty to use src-tauri/tauri.conf.json version)"
         required: false
         default: ""
   workflow_call:
@@ -19,6 +19,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   verify:
@@ -34,6 +36,8 @@ jobs:
           python-version: "3.12"
       - name: Run LandedSKU test suite
         run: |
+          node --check web/app.js
+          node --check web/desktop-shell.js
           python3 -m compileall -q landedsku tests
           python3 -m unittest discover -s tests -v
       - name: Resolve release tag & pre-create release
@@ -52,7 +56,7 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
           if ! gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release create "$TAG" --repo "${{ github.repository }}" --title "LandedSKU ${TAG}" --notes "LandedSKU 跨境选品财务桌面终端 ${TAG}（无边框一体化工作台 + 自动更新）。"
+            gh release create "$TAG" --repo "${{ github.repository }}" --title "LandedSKU ${TAG}" --notes "LandedSKU 跨境选品财务桌面终端 ${TAG}（无边框一体化工作台 + 更新中心 + PWA）。"
           fi
 
   publish-tauri:
@@ -85,12 +89,12 @@ jobs:
             echo "::error::Missing secret TAURI_SIGNING_PRIVATE_KEY."
             exit 1
           fi
-      - name: Sync version into tauri.conf.json and Cargo.toml
+      - name: Sync version into tauri.conf.json, Cargo.toml, and web/desktop-shell.js
         shell: bash
         run: |
           node -e '
             const fs = require("fs");
-            const ver = process.argv[1];
+            const ver = (process.argv[1] || "0.2.0").replace(/^v/, "").split("-")[0];
             const confPath = "src-tauri/tauri.conf.json";
             const conf = JSON.parse(fs.readFileSync(confPath, "utf8"));
             conf.version = ver;
@@ -98,6 +102,9 @@ jobs:
             const cargoPath = "src-tauri/Cargo.toml";
             const cargo = fs.readFileSync(cargoPath, "utf8").replace(/^version\s*=\s*"[^"]+"/m, `version = "${ver}"`);
             fs.writeFileSync(cargoPath, cargo);
+            const shellPath = "web/desktop-shell.js";
+            const shell = fs.readFileSync(shellPath, "utf8").replace(/const\s+DEFAULT_APP_VERSION\s*=\s*"[^"]+";/, `const DEFAULT_APP_VERSION = "${ver}";`);
+            fs.writeFileSync(shellPath, shell);
           ' "${{ needs.verify.outputs.version }}"
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -124,8 +131,43 @@ jobs:
         with:
           tagName: ${{ needs.verify.outputs.tag }}
           releaseName: "LandedSKU ${{ needs.verify.outputs.tag }}"
-          releaseBody: "LandedSKU 跨境选品财务桌面终端 ${{ needs.verify.outputs.tag }}（无边框一体化工作台 + 自动更新）。"
+          releaseBody: "LandedSKU 跨境选品财务桌面终端 ${{ needs.verify.outputs.tag }}（无边框一体化工作台 + 更新中心 + 自动更新）。"
           releaseDraft: false
           prerelease: false
           tauriScript: tauri
           args: ${{ matrix.args }}
+
+  deploy-pages:
+    name: Deploy Static Web & PWA (GitHub Pages)
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: "pages"
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sync version into web/desktop-shell.js
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const ver = (process.argv[1] || "0.2.0").replace(/^v/, "").split("-")[0];
+            const shellPath = "web/desktop-shell.js";
+            const shell = fs.readFileSync(shellPath, "utf8").replace(/const\s+DEFAULT_APP_VERSION\s*=\s*"[^"]+";/, `const DEFAULT_APP_VERSION = "${ver}";`);
+            fs.writeFileSync(shellPath, shell);
+          ' "${{ needs.verify.outputs.version }}"
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

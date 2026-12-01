@@ -1,6 +1,6 @@
 [package]
 name = "landedsku-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "LandedSKU — Cross-Border Landed Cost & Break-Even ROAS Financial Terminal"
 authors = ["huangqianyi0615"]
 license = "MIT"

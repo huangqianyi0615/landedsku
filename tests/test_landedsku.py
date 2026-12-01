@@ -3728,9 +3728,467 @@ class LandedSkuGoldenTest(unittest.TestCase):
         html = (root / "web" / "index.html").read_text(encoding="utf-8")
         for tok in ('data-nav-view="single"', 'data-nav-view="risk"', 'data-nav-view="sim"', 'data-nav-view="batch"', 'desktop-shell.css', 'desktop-shell.js'):
             self.assertIn(tok, html)
-        for content in (shell_js, shell_css):
+
+        # Scheme A URL guardrail: CSS/HTML/app.js keep 0 http(s)://; desktop-shell.js allows ONLY this repo's GitHub URLs
+        self.assertNotIn("http://", shell_css)
+        self.assertNotIn("https://", shell_css)
+        self.assertNotIn("http://", shell_js)
+        found_urls = re.findall(r"https://[^\s\"'`<>\\)]+", shell_js)
+        self.assertTrue(found_urls, "desktop-shell.js should reference this repo's GitHub release URLs")
+        allowed_prefixes = (
+            "https://github.com/huangqianyi0615/landedsku",
+            "https://api.github.com/repos/huangqianyi0615/landedsku",
+        )
+        for url in found_urls:
+            self.assertTrue(
+                url.startswith(allowed_prefixes),
+                f"Disallowed external URL in web/desktop-shell.js: {url}",
+            )
+        for cdn_token in ("cdn.", "unpkg.com", "jsdelivr", "googleapis", "cdnjs", "cloudflare"):
+            self.assertNotIn(cdn_token, shell_js.lower())
+
+    def test_workbench_view_switching_topbar_icon_sidebar_i18n_and_search_input_guard(self):
+        root = Path(__file__).resolve().parent.parent
+        html_src = (root / "web" / "index.html").read_text(encoding="utf-8")
+        js_src = (root / "web" / "app.js").read_text(encoding="utf-8")
+
+        # 1. switchWorkbenchView helper & cross-view switching in inspectBatchRow, loadTeardownToSingle, pinBaseline
+        sw_idx = js_src.index("function switchWorkbenchView(viewName)")
+        sw_end = js_src.index("function pinBaseline()", sw_idx)
+        sw_body = js_src[sw_idx:sw_end]
+        self.assertIn('[data-nav-view="', sw_body)
+        self.assertIn("navBtn.click()", sw_body)
+        self.assertIn('document.getElementById("appShell")', sw_body)
+        self.assertIn('shell.setAttribute("data-view", viewName)', sw_body)
+
+        for fn_start, fn_next in (
+            ("function pinBaseline()", "function restoreBaseline()"),
+            ("function inspectBatchRow(row)", "function formatFilterLabel("),
+            ("function loadTeardownToSingle(item)", "function importTeardownsToBatch()"),
+        ):
+            idx = js_src.index(fn_start)
+            end = js_src.index(fn_next, idx)
+            body = js_src[idx:end]
+            self.assertIn('switchWorkbenchView("single")', body, f"Missing switchWorkbenchView in {fn_start}")
+
+        # copyShareLink & copyExecutiveSummary sync hint to #batchHint when in batch view
+        for fn_start, fn_next in (
+            ("function copyShareLink()", "function buildExecutiveSummary()"),
+            ("function copyExecutiveSummary()", 'document.addEventListener("DOMContentLoaded"'),
+        ):
+            idx = js_src.index(fn_start)
+            end = js_src.index(fn_next, idx)
+            body = js_src[idx:end]
+            self.assertIn('shell.getAttribute("data-view") === "batch"', body, f"Missing batch view check in {fn_start}")
+            self.assertIn("setBatchHint(", body, f"Missing setBatchHint in {fn_start}")
+
+        # 2. #btnTeardownDrawer keeps SVG icon by placing data-i18n on inner <span>
+        btn_m = re.search(r'<button[^>]*id="btnTeardownDrawer"[^>]*>(.*?)</button>', html_src, re.S)
+        self.assertIsNotNone(btn_m)
+        assert btn_m is not None
+        btn_open_tag = btn_m.group(0).split(">", 1)[0]
+        self.assertNotIn('data-i18n=', btn_open_tag)
+        self.assertIn('<svg class="ico ico-sm"', btn_m.group(1))
+        self.assertIn('<span data-i18n="btnTeardownDrawer">', btn_m.group(1))
+
+        # Sidebar i18n attributes in HTML and parity in I18N.zh / I18N.en
+        self.assertIn('id="sbSearchInput"', html_src)
+        self.assertIn('data-i18n-placeholder="sbSearchPlaceholder"', html_src)
+        sidebar_keys = (
+            "sbSearchPlaceholder",
+            "sbGroupTerminal",
+            "sbGroupQuick",
+            "sbNavSingle",
+            "sbTagSingle",
+            "sbNavRisk",
+            "sbTagRisk",
+            "sbNavSim",
+            "sbTagSim",
+            "sbNavBatch",
+            "sbTagBatch",
+            "sbQuickTeardown",
+            "sbQuickSummary",
+            "sbQuickShare",
+            "sbQuickBaseline",
+            "sbFootRates",
+            "sbFootOffline",
+        )
+        for key in sidebar_keys:
+            if key == "sbSearchPlaceholder":
+                self.assertIn(f'data-i18n-placeholder="{key}"', html_src)
+            else:
+                self.assertIn(f'data-i18n="{key}"', html_src)
+
+        m_i18n = re.search(r"const I18N = (\{.*?\n  \});", js_src, re.S)
+        self.assertIsNotNone(m_i18n)
+        assert m_i18n is not None
+        i18n_data = json.loads(m_i18n.group(1))
+        self.assertEqual(set(i18n_data["zh"].keys()), set(i18n_data["en"].keys()))
+        for key in sidebar_keys:
+            self.assertIn(key, i18n_data["zh"])
+            self.assertIn(key, i18n_data["en"])
+            self.assertTrue(i18n_data["zh"][key].strip())
+            self.assertTrue(i18n_data["en"][key].strip())
+
+        # 3. Global input listener skips both presetProfileName and sbSearchInput
+        dom_idx = js_src.index('document.addEventListener("DOMContentLoaded"')
+        dom_body = js_src[dom_idx:dom_idx + 600]
+        self.assertIn('el.id === "presetProfileName" || el.id === "sbSearchInput"', dom_body)
+
+        # 4. Guardrails: no external URLs, no banned keywords, no literal Tab/CR in web/app.js
+        self.assertNotIn("\t", js_src)
+        self.assertNotIn("\r", js_src)
+        for content in (html_src, js_src):
             self.assertNotIn("http://", content)
             self.assertNotIn("https://", content)
+            for banned in ("CDK", "激活码", "卡密"):
+                self.assertNotIn(banned, content)
+
+    def test_dark_mode_semantic_tokens_tabular_nums_and_cross_view_print(self) -> None:
+        css_src = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
+
+        # 1. body.dark semantic palette tokens
+        m_dark = re.search(r"body\.dark\s*\{([^}]+)\}", css_src, re.S)
+        self.assertIsNotNone(m_dark, "body.dark semantic variable block missing in web/styles.css")
+        assert m_dark is not None
+        dark_block = m_dark.group(1)
+        for token in (
+            "--go:",
+            "--go-soft:",
+            "--tune:",
+            "--tune-soft:",
+            "--kill:",
+            "--kill-soft:",
+            "--accent:",
+        ):
+            self.assertIn(token, dark_block)
+
+        # 2. body.dark component surface/border adaptations
+        for selector in (
+            "body.dark .cb-diag.cb-diag-go",
+            "body.dark .cb-diag.cb-diag-tune",
+            "body.dark .cb-diag.cb-diag-kill",
+            "body.dark .cb-deficit",
+            "body.dark .td-trap-pill",
+            "body.dark .lc-card",
+            "body.dark .lc-card.lc-best",
+            "body.dark .ab-item",
+            "body.dark .tm-apply",
+            "body.dark .batch-inspect",
+            "body.dark .tm-preset",
+            "body.dark .lp-btn",
+            "body.dark .batch-filter",
+            "body.dark .td-filter",
+            "body.dark #batchInput.drag-over",
+        ):
+            self.assertIn(selector, css_src)
+
+        # 2b. Dark mode drag-over !important overrides (beats desktop-shell.css textarea#batchInput !important)
+        m_drag = re.search(r"body\.dark\s+#batchInput\.drag-over\s*\{([^}]+)\}", css_src, re.S)
+        self.assertIsNotNone(m_drag, "body.dark #batchInput.drag-over rule missing")
+        assert m_drag is not None
+        drag_block = m_drag.group(1)
+        self.assertRegex(drag_block, r"border-color:[^;]+!important")
+        self.assertRegex(drag_block, r"background:[^;]+!important")
+
+        # 2c. Dark mode active & hover states preserved against body.dark base specificity
+        m_lc_active = re.search(r"body\.dark\s+\.lc-card\.lc-active\s*\{([^}]+)\}", css_src, re.S)
+        self.assertIsNotNone(m_lc_active, "body.dark .lc-card.lc-active rule missing")
+        assert m_lc_active is not None
+        self.assertIn("border-color: var(--accent)", m_lc_active.group(1))
+        self.assertIn("background: var(--bg)", m_lc_active.group(1))
+
+        m_lc_hover = re.search(r"body\.dark\s+\.lc-card:hover\s*\{([^}]+)\}", css_src, re.S)
+        self.assertIsNotNone(m_lc_hover, "body.dark .lc-card:hover rule missing")
+        assert m_lc_hover is not None
+        self.assertIn("border-color: var(--accent)", m_lc_hover.group(1))
+
+        for hover_sel in (
+            "body.dark .tm-apply:hover",
+            "body.dark .batch-inspect:hover",
+            "body.dark .lp-btn:hover",
+        ):
+            self.assertIn(hover_sel, css_src)
+        self.assertLess(
+            css_src.index("body.dark .lp-btn:hover"),
+            css_src.index("body.dark .lp-btn.lp-active"),
+        )
+
+        # 3. tabular-nums alignment discipline
+        m_tab = re.search(
+            r"\.mono\s*,\s*\.kpi-val\s*,\s*table td\s*,\s*\.hm-pct\s*,\s*\.lc-margin\s*\{[^}]*font-variant-numeric:\s*tabular-nums",
+            css_src,
+            re.S,
+        )
+        self.assertIsNotNone(m_tab, "tabular-nums rule missing for core numeric selectors")
+
+        # 4. @media print cross-view high-specificity overrides
+        print_idx = css_src.index("@media print")
+        print_block = css_src[print_idx:]
+        for selector in (
+            "body #appShell[data-view] #singleSkuSection",
+            "body #appShell[data-view] #costBreakdownSection",
+            "body #appShell[data-view] #targetMarginBar",
+            "body #appShell[data-view] #singleSkuSection > .tbl-wrap",
+        ):
+            self.assertIn(selector, print_block)
+        self.assertIn("display: block !important;", print_block)
+
+        # 5. Guardrails: zero external URLs & mobile zero-overflow preserved
+        self.assertNotIn("http://", css_src)
+        self.assertNotIn("https://", css_src)
+        self.assertIn("overflow-x: clip", css_src)
+        self.assertIn("@media (max-width: 640px)", css_src)
+        self.assertIn("@media (max-width: 420px)", css_src)
+
+    def test_snapstudio_standard_rust_commands_and_version_alignment(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        conf = json.loads((root / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
+        cargo_toml = (root / "src-tauri" / "Cargo.toml").read_text(encoding="utf-8")
+        lib_rs = (root / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
+        shell_js = (root / "web" / "desktop-shell.js").read_text(encoding="utf-8")
+
+        # Version 0.2.0 aligned across Tauri conf, Cargo.toml, and desktop-shell.js
+        self.assertEqual(conf["version"], "0.2.0")
+        self.assertIn('version = "0.2.0"', cargo_toml)
+        self.assertIn('const DEFAULT_APP_VERSION = "0.2.0";', shell_js)
+
+        # Windows passive update installMode & real pubkey/endpoints retained
+        updater_cfg = conf["plugins"]["updater"]
+        self.assertEqual(updater_cfg["windows"]["installMode"], "passive")
+        self.assertGreater(len(updater_cfg["pubkey"]), 80)
+        self.assertEqual(
+            updater_cfg["endpoints"],
+            ["https://github.com/huangqianyi0615/landedsku/releases/latest/download/latest.json"],
+        )
+
+        # Zero newly added Cargo dependencies
+        self.assertNotIn("tauri-plugin-shell", cargo_toml)
+        self.assertNotIn("tauri-plugin-opener", cargo_toml)
+
+        # Rust commands, DesktopMeta, strict allowlist, Windows CREATE_NO_WINDOW flag, 8 handlers
+        for token in (
+            "struct DesktopMeta",
+            "repo_slug: &'static str",
+            "releases_url: &'static str",
+            "pages_url: &'static str",
+            "fn get_desktop_meta(app: AppHandle) -> DesktopMeta",
+            "fn open_external_url(url: String) -> Result<(), String>",
+            '"huangqianyi0615/landedsku"',
+            '"https://github.com/huangqianyi0615/landedsku/releases"',
+            '"https://huangqianyi0615.github.io/landedsku/"',
+            '"https://github.com/huangqianyi0615/landedsku"',
+            '"https://huangqianyi0615.github.io/landedsku"',
+            "std::os::windows::process::CommandExt",
+            ".creation_flags(0x08000000)",
+            'Command::new("cmd")',
+            'Command::new("open")',
+            'Command::new("xdg-open")',
+            "ch.is_control()",
+            "ch.is_whitespace()",
+        ):
+            self.assertIn(token, lib_rs)
+
+        m_handlers = re.search(r"tauri::generate_handler!\[(.*?)\]", lib_rs, re.S)
+        self.assertIsNotNone(m_handlers)
+        assert m_handlers is not None
+        for cmd in (
+            "get_app_version",
+            "get_desktop_meta",
+            "open_external_url",
+            "window_minimize",
+            "window_toggle_maximize",
+            "window_close",
+            "check_app_update",
+            "install_app_update",
+        ):
+            self.assertIn(cmd, m_handlers.group(1))
+
+    def test_update_center_modal_bilingual_sync_and_theme_meta_wiring(self) -> None:
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        shell_js = (WEB_DIR / "desktop-shell.js").read_text(encoding="utf-8")
+        shell_css = (WEB_DIR / "desktop-shell.css").read_text(encoding="utf-8")
+
+        # Topbar CloudDownload 1.5px icon, version label, emerald dot
+        for token in (
+            'id="lsDesktopUpdateBtn"',
+            'id="lsDesktopUpdateLabel"',
+            'id="lsDesktopUpdateDot"',
+            "ico-cloud",
+            "v0.2.0",
+        ):
+            self.assertIn(token, html)
+
+        # Update Center state machine, tabs, accordion, bilingual changelog, Tauri links, theme meta sync
+        for token in (
+            "BUILTIN_CHANGELOG",
+            '"idle"',
+            '"checking"',
+            '"available"',
+            '"downloading"',
+            '"latest"',
+            '"error"',
+            'data-uc-tab="app"',
+            'data-uc-tab="changelog"',
+            'id="lsUpdHistoryToggle"',
+            "check_app_update",
+            "install_app_update",
+            "get_desktop_meta",
+            "open_external_url",
+            "updater://progress",
+            "window.__LANDEDSKU_PUBLIC_URL__",
+            "landedsku:langchange",
+            'meta[name="theme-color"]',
+            'meta[name="apple-mobile-web-app-status-bar-style"]',
+            "stopImmediatePropagation",
+        ):
+            self.assertIn(token, shell_js)
+
+        for css_tok in (".ico-cloud", ".tb-update-dot", ".ls-uc-dialog", ".ls-uc-progress-pct", "tabular-nums"):
+            self.assertIn(css_tok, shell_css)
+
+        for banned in ("CDK", "激活码", "卡密"):
+            self.assertNotIn(banned, shell_js)
+            self.assertNotIn(banned, shell_css)
+
+    def test_pwa_manifest_icons_nojekyll_safe_area_and_server_mime(self) -> None:
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        shell_css = (WEB_DIR / "desktop-shell.css").read_text(encoding="utf-8")
+        manifest_path = WEB_DIR / "manifest.webmanifest"
+        nojekyll_path = WEB_DIR / ".nojekyll"
+
+        self.assertTrue(manifest_path.is_file())
+        self.assertTrue(nojekyll_path.is_file())
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual(manifest["start_url"], "./")
+        self.assertEqual(manifest["scope"], "./")
+        icon_srcs = {item["src"]: item for item in manifest["icons"]}
+        self.assertIn("./icon-192.png", icon_srcs)
+        self.assertIn("./icon-512.png", icon_srcs)
+        self.assertIn("./icon-maskable-512.png", icon_srcs)
+        self.assertEqual(icon_srcs["./icon-maskable-512.png"]["purpose"], "maskable")
+
+        # Validate exact PNG dimensions from IHDR headers
+        expected_icons = {
+            "favicon.png": (32, 32),
+            "apple-touch-icon.png": (180, 180),
+            "icon-192.png": (192, 192),
+            "icon-512.png": (512, 512),
+            "icon-maskable-512.png": (512, 512),
+        }
+        for fname, (ew, eh) in expected_icons.items():
+            raw = (WEB_DIR / fname).read_bytes()
+            self.assertEqual(raw[:8], b"\x89PNG\r\n\x1a\n", f"{fname} is not a valid PNG")
+            w = int.from_bytes(raw[16:20], "big")
+            h = int.from_bytes(raw[20:24], "big")
+            self.assertEqual((w, h), (ew, eh), f"{fname} size mismatch")
+
+        # HTML PWA head tags (relative paths, zero http(s)://, </style> stays before styles.css)
+        for token in (
+            "viewport-fit=cover",
+            'name="theme-color"',
+            'name="apple-mobile-web-app-capable"',
+            'name="apple-mobile-web-app-status-bar-style"',
+            'rel="manifest" href="./manifest.webmanifest"',
+            'rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png"',
+            'rel="icon" type="image/png" sizes="32x32" href="./favicon.png"',
+        ):
+            self.assertIn(token, html)
+        self.assertLess(html.index("</style>"), html.index('<link rel="stylesheet" href="styles.css" />'))
+
+        # CSS dynamic viewport & safe-area insets
+        self.assertIn("100dvh", shell_css)
+        self.assertIn("env(safe-area-inset-top", shell_css)
+        self.assertIn("env(safe-area-inset-bottom", shell_css)
+
+        # HTTP server serves manifest with application/manifest+json and all 5 icons with 200 image/png
+        srv = create_server("127.0.0.1", 0)
+        port = srv.server_address[1]
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            base = f"http://127.0.0.1:{port}"
+            with urllib.request.urlopen(f"{base}/manifest.webmanifest", timeout=5) as r:
+                self.assertEqual(r.status, 200)
+                self.assertIn("application/manifest+json", r.headers.get("Content-Type", ""))
+                parsed = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(parsed["short_name"], "LandedSKU")
+            for fname in expected_icons:
+                with urllib.request.urlopen(f"{base}/{fname}", timeout=5) as r:
+                    self.assertEqual(r.status, 200)
+                    self.assertIn("image/png", r.headers.get("Content-Type", ""))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_native_save_as_picker_and_desktop_public_share_url(self) -> None:
+        js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertNotIn("http://", js)
+        self.assertNotIn("https://", js)
+
+        # saveBlobFile with showSaveFilePicker + AbortError handling + fallback revokeObjectURL
+        for token in (
+            "async function saveBlobFile(blob, suggestedName, acceptMap, description)",
+            "window.showSaveFilePicker",
+            'err.name === "AbortError"',
+            "URL.createObjectURL(blob)",
+            "URL.revokeObjectURL(url)",
+            't("exportCsvSaved")',
+            't("exportXlsxSaved")',
+            "window.__LANDEDSKU_PUBLIC_URL__",
+            'new CustomEvent("landedsku:langchange"',
+        ):
+            self.assertIn(token, js)
+
+        m_i18n = re.search(r"const\s+I18N\s*=\s*(\{[\s\S]*?\n  \});", js)
+        self.assertIsNotNone(m_i18n)
+        assert m_i18n is not None
+        i18n_data = json.loads(m_i18n.group(1))
+        self.assertEqual(set(i18n_data["zh"].keys()), set(i18n_data["en"].keys()))
+        for key in ("exportCsvSaved", "exportXlsxSaved"):
+            self.assertTrue(i18n_data["zh"][key].strip())
+            self.assertTrue(i18n_data["en"][key].strip())
+
+    def test_release_workflow_pages_deploy_and_version_sync(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        wf = (root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        for token in (
+            "pages: write",
+            "id-token: write",
+            "deploy-pages:",
+            "needs: verify",
+            "actions/configure-pages@v5",
+            "actions/upload-pages-artifact@v3",
+            "path: web",
+            "actions/deploy-pages@v4",
+            "src-tauri/tauri.conf.json",
+            "src-tauri/Cargo.toml",
+            "web/desktop-shell.js",
+            "DEFAULT_APP_VERSION",
+        ):
+            self.assertIn(token, wf)
+
+    def test_file_hygiene_lf_only_and_zero_literal_tabs(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        targets = [
+            root / "web" / "index.html",
+            root / "web" / "app.js",
+            root / "web" / "styles.css",
+            root / "web" / "desktop-shell.js",
+            root / "web" / "desktop-shell.css",
+            root / "web" / "manifest.webmanifest",
+            root / "src-tauri" / "src" / "lib.rs",
+            root / "src-tauri" / "tauri.conf.json",
+            root / "src-tauri" / "Cargo.toml",
+            root / "landedsku" / "server.py",
+            root / ".github" / "workflows" / "release.yml",
+            root / "tests" / "test_landedsku.py",
+        ]
+        for path in targets:
+            raw = path.read_bytes()
+            self.assertNotIn(b"\r", raw, f"CR byte found in {path.relative_to(root)}")
+            self.assertNotIn(b"\t", raw, f"Literal TAB byte found in {path.relative_to(root)}")
 
 if __name__ == "__main__":
     unittest.main()
